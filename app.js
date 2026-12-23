@@ -56,16 +56,17 @@ let map=null,pins=null,seen='';
 const pc=s=>(/([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b(?!.*[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b)/i.exec(s||'')||[]).slice(1).join(' ').toUpperCase();
 async function place(v,old){const c=pc(v.address);if(!c)return;if(old&&old.pc===c&&num(old.lat)){Object.assign(v,{pc:c,lat:old.lat,lng:old.lng});return}
  try{const r=await(await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(c),{signal:AbortSignal.timeout(6000)})).json();if(num(r.result?.latitude))Object.assign(v,{pc:c,lat:r.result.latitude,lng:r.result.longitude})}catch{}}
+function untangle(){const b=[];[...document.querySelectorAll('.pin')].forEach(p=>{const hit=()=>{const r=p.firstChild.getBoundingClientRect();return b.some(q=>r.left<q.right+2&&r.right>q.left-2&&r.top<q.bottom+2&&r.bottom>q.top-2)};p.classList.remove('dn');if(hit()){p.classList.add('dn');if(hit())p.classList.remove('dn')}b.push(p.firstChild.getBoundingClientRect())})}
 function drawMap(fs){
  const on=fs.filter(f=>num(f.lat)&&num(f.lng)),off=fs.filter(f=>!on.includes(f));
  $('ms').textContent=(on.length?'Pins are placed by postcode, so they can be a few doors out.':'')+(off.length?' Not on the map: '+off.map(f=>f.name).join(', ')+'. Add the full address with its postcode, then save.':'');
  $('mapbox').hidden=!on.length;if(!on.length||!window.L)return;
  const key=JSON.stringify(on.map(f=>[f.id,f.name,f.address,f.tenant,f.lat,f.lng]));if(key===seen)return;seen=key;
  if(!map){map=L.map('mapbox',{scrollWheelZoom:false,dragging:!matchMedia('(pointer:coarse)').matches});map.attributionControl.setPrefix(false);map.zoomControl.setPosition('bottomleft');
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);pins=L.layerGroup().addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);pins=L.layerGroup().addTo(map);map.on('zoomend resize',()=>setTimeout(untangle,60));
   new ResizeObserver(()=>map.invalidateSize()).observe($('mapbox'))}
  pins.clearLayers();on.forEach(f=>L.marker([f.lat,f.lng],{title:f.name,alt:f.name,icon:L.divIcon({className:'pin',iconSize:[0,0],html:'<span>'+esc(f.name)+'</span>'})}).bindPopup(`<div class="pop"><b>${esc(f.name)}</b>${esc(f.address)}${f.tenant?'<br>'+esc(f.tenant):''}<div><button class="btn" data-k="flats" data-id="${esc(f.id)}">Details</button><a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(f.pc||f.lat+','+f.lng)}">Directions</a></div></div>`,{offset:[0,-34],minWidth:210}).addTo(pins));
- map.fitBounds(L.latLngBounds(on.map(f=>[f.lat,f.lng])),{padding:[60,60],maxZoom:16,animate:false})}
+ map.fitBounds(L.latLngBounds(on.map(f=>[f.lat,f.lng])),{padding:[60,60],maxZoom:16,animate:false});setTimeout(untangle,60)}
 function open(k,id,vals){
  if(!db)return;
  const cut=id?id.lastIndexOf('_'):-1,fid=id?.slice(0,cut),sfx=id?.slice(cut+1),fl=D.flats[fid];let title,sub='';
